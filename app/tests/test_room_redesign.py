@@ -35,6 +35,43 @@ def test_generate_with_unknown_style_returns_mock_not_an_error():
     assert "Unknown style" in response.warnings[0]
 
 
+def test_response_images_base64_is_index_preserving_not_compacted():
+    """A partial failure (frame 2 of 3 fails) must leave None at that index rather than shifting later
+    frames' results down — the client has no other way to know which captured angle a surviving image
+    actually came from, so a compacted list would silently mislabel frame 3's result as frame 2's."""
+    from unittest.mock import MagicMock
+
+    service = RoomRedesignService()
+    service.enabled = True
+
+    def _edit(*, image, **_kwargs):
+        image_bytes = image.getvalue()
+        if image_bytes == base64.b64decode(_FAKE_JPEG_BASE64_2):
+            raise RuntimeError("this frame failed")
+        fake_image = MagicMock()
+        fake_image.b64_json = f"result-for-{image_bytes.decode('ascii')}"
+        fake_response = MagicMock()
+        fake_response.data = [fake_image]
+        return fake_response
+
+    service.client = MagicMock()
+    service.client.images.edit.side_effect = _edit
+
+    response = service._llm_response(
+        _simple_request(
+            images_base64=[_FAKE_JPEG_BASE64, _FAKE_JPEG_BASE64_2, _FAKE_JPEG_BASE64_3],
+            masks_base64=[None, None, None],
+        )
+    )
+
+    assert response.mode == "llm"
+    assert len(response.images_base64) == 3
+    assert response.images_base64[0] == "result-for-not a real jpeg, just test bytes"
+    assert response.images_base64[1] is None
+    assert response.images_base64[2] == "result-for-not a real jpeg, third frame"
+    assert any("1 of 3" in w for w in response.warnings)
+
+
 def test_generate_falls_back_to_mock_when_llm_disabled():
     service = _service_disabled()
     response = service.generate(_simple_request())
@@ -231,6 +268,7 @@ def test_llm_response_calls_images_edit_once_per_image_with_matching_mask():
 
     assert response.mode == "llm"
     assert set(response.images_base64) == {"frame-1-result", "frame-2-result", "frame-3-result"}
+    assert None not in response.images_base64
     assert service.client.images.edit.call_count == 3
 
     # images.edit calls may complete in any order under asyncio.gather, so match each call back to
@@ -256,24 +294,26 @@ def test_llm_response_calls_images_edit_once_per_image_with_matching_mask():
 
 def test_llm_response_returns_successful_frames_when_one_frame_fails():
     """One frame raising (e.g. OpenAI returned no data, or the call itself errored) must not fail the
-    whole request — the other frames' successful results still come back, per the contract that
-    images_base64 in the response can be shorter than in the request."""
+    whole request — the other frames' successful results still come back, at their own original
+    indices (see test_response_images_base64_is_index_preserving_not_compacted for the index-alignment
+    half of this contract)."""
     from unittest.mock import MagicMock
 
     service = RoomRedesignService()
     service.enabled = True
 
-    fake_image_ok = MagicMock()
-    fake_image_ok.b64_json = "frame-ok-result"
-    fake_response_ok = MagicMock()
-    fake_response_ok.data = [fake_image_ok]
+    def _edit(*, image, **_kwargs):
+        image_bytes = image.getvalue()
+        if image_bytes == base64.b64decode(_FAKE_JPEG_BASE64_2):
+            raise RuntimeError("OpenAI blew up on this one frame")
+        fake_image = MagicMock()
+        fake_image.b64_json = "frame-ok-result"
+        fake_response = MagicMock()
+        fake_response.data = [fake_image]
+        return fake_response
 
     service.client = MagicMock()
-    service.client.images.edit.side_effect = [
-        fake_response_ok,
-        RuntimeError("OpenAI blew up on this one frame"),
-        fake_response_ok,
-    ]
+    service.client.images.edit.side_effect = _edit
 
     response = service._llm_response(
         _simple_request(
@@ -283,7 +323,7 @@ def test_llm_response_returns_successful_frames_when_one_frame_fails():
     )
 
     assert response.mode == "llm"
-    assert response.images_base64 == ["frame-ok-result", "frame-ok-result"]
+    assert response.images_base64 == ["frame-ok-result", None, "frame-ok-result"]
     assert service.client.images.edit.call_count == 3
 
 

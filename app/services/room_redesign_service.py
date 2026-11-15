@@ -79,7 +79,14 @@ class RoomRedesignRequest(BaseModel):
 
 
 class RoomRedesignResponse(BaseModel):
-    images_base64: list[str] = Field(default_factory=list)
+    # Same length as the request's images_base64 whenever mode == "llm" — one slot per requested frame,
+    # None at an index whose frame failed to generate (model error, no data returned, etc.). This is
+    # deliberately NOT a shorter/compacted list of only the successes: the client needs to know WHICH
+    # frame each surviving image came from (to label/order it against the room's actual captured angles),
+    # and a compacted list throws that away — a client re-enumerating a shorter list positionally would
+    # silently mislabel a later frame's image as an earlier frame's. Using the same nullable-slot
+    # convention the request's masks_base64 already uses, rather than inventing a parallel index array.
+    images_base64: list[str | None] = Field(default_factory=list)
     mode: str  # "llm" | "mock"
     warnings: list[str] = Field(default_factory=list)
 
@@ -147,8 +154,11 @@ class RoomRedesignService:
         # concurrency contained to this one method instead of threading "async" through the route.
         results = asyncio.run(self._edit_all_frames(request, prompt))
 
-        images_base64: list[str] = []
-        warnings: list[str] = []
+        # Index-preserving, NOT compacted — see RoomRedesignResponse.images_base64's doc comment for why
+        # a shorter success-only list would silently mislabel frames on the client. asyncio.gather
+        # preserves input order, so results[i] always corresponds to request.images_base64[i]/masks_base64[i].
+        images_base64: list[str | None] = []
+        succeeded_count = 0
         for index, result in enumerate(results):
             if isinstance(result, BaseException):
                 logger.exception(
@@ -158,15 +168,23 @@ class RoomRedesignService:
                     request.style,
                     exc_info=result,
                 )
+                images_base64.append(None)
                 continue
             images_base64.append(result)
+            succeeded_count += 1
 
-        if not images_base64:
+        if succeeded_count == 0:
             raise RoomRedesignError("Model returned no image data for any frame.")
+
+        warnings: list[str] = []
+        if succeeded_count < len(results):
+            warnings.append(
+                f"{len(results) - succeeded_count} of {len(results)} angle(s) couldn't be redesigned."
+            )
 
         logger.info(
             "Room redesign generated %d/%d frame(s) in %dms (style=%s)",
-            len(images_base64),
+            succeeded_count,
             len(results),
             int((perf_counter() - started_at) * 1000),
             request.style,
