@@ -84,7 +84,11 @@ def _build_system_prompt() -> str:
         "- related_object_id must be an id from the objects list, or omitted for room-wide/cosmetic "
         "recommendations that aren't tied to one specific item.\n"
         "- Write for a homeowner, not a contractor — plain language, no trade jargon.\n"
-        "- Keep each rationale to one sentence."
+        "- Keep each rationale to one sentence.\n"
+        "- These are suggestions for the homeowner to consider and choose from, never requirements. "
+        "Phrase titles and rationales as options (\"Consider replacing...\", \"Could be refreshed...\"), "
+        "not instructions or obligations (\"must\", \"needs to be\", \"should be done\", \"requires\"). "
+        "The homeowner decides what work actually happens — this service never does."
     )
 
 
