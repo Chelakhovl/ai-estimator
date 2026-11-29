@@ -487,3 +487,37 @@ class TestKnowledgeIsOptional:
             )
         )
         assert "Combit Project Intake AI" not in text
+
+
+class TestFallbackSaysItIsOne:
+    """When the model call fails and the mock fallback is allowed, the person must be told, not shown a reply that
+    looks like the AI read their documents."""
+
+    def _failing_client(self):
+        from unittest.mock import MagicMock
+
+        client = MagicMock()
+        client.is_enabled.return_value = True
+        client.chat.side_effect = RuntimeError("model unavailable")
+        client.finalize.side_effect = RuntimeError("model unavailable")
+        return client
+
+    def test_chat_fallback_warns_that_the_ai_did_not_read_the_documents(self):
+        from app.services import project_intake_service as service
+
+        with patch.object(service, "IntakeLLMClient", return_value=self._failing_client()):
+            result = service.chat_project_intake(_chat_request())
+        assert result.model_name == "fallback-intake"
+        assert "could not read your documents" in result.assistant_message
+        assert any("could not read your documents" in w for w in result.warnings)
+
+    def test_a_chat_without_a_configured_model_keeps_its_plain_reply(self):
+        from unittest.mock import MagicMock
+
+        from app.services import project_intake_service as service
+
+        client = MagicMock()
+        client.is_enabled.return_value = False
+        with patch.object(service, "IntakeLLMClient", return_value=client):
+            result = service.chat_project_intake(_chat_request())
+        assert result.assistant_message == "Received. Continue."

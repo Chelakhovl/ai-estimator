@@ -391,8 +391,15 @@ def _merge_current_brief(
     return generated_brief
 
 
+_MODEL_UNAVAILABLE_NOTE = (
+    "The AI could not read your documents just now, so this is only a basic summary from the text "
+    "already extracted. Try again in a moment."
+)
+
+
 def chat_project_intake(payload: IntakeChatRequest) -> IntakeChatResponse:
     client = IntakeLLMClient()
+    model_failed = False
     if client.is_enabled():
         try:
             llm_response = client.chat(payload)
@@ -415,11 +422,14 @@ def chat_project_intake(payload: IntakeChatRequest) -> IntakeChatResponse:
             )
             if not settings.allow_mock_fallback:
                 raise
+            model_failed = True
 
     generated_brief = _merge_current_brief(
         payload.current_project_brief_json, _build_brief_from_sources(payload)
     )
     missing_items, questions, warnings = _build_missing_items(generated_brief)
+    if model_failed:
+        warnings = [_MODEL_UNAVAILABLE_NOTE, *warnings]
     ready_to_finalize = (
         bool(
             generated_brief.proposed_layout_scope.facts
@@ -428,7 +438,9 @@ def chat_project_intake(payload: IntakeChatRequest) -> IntakeChatResponse:
         and len(missing_items) <= 1
     )
     assistant_message = (
-        "Received. Continue."
+        _MODEL_UNAVAILABLE_NOTE
+        if model_failed
+        else "Received. Continue."
         if not payload.turns
         else "I updated the structured project brief. Review the missing items and answer the remaining intake questions before final handoff."
     )
@@ -445,6 +457,7 @@ def chat_project_intake(payload: IntakeChatRequest) -> IntakeChatResponse:
 
 def finalize_project_intake(payload: IntakeFinalizeRequest) -> IntakeFinalizeResponse:
     client = IntakeLLMClient()
+    model_failed = False
     if client.is_enabled():
         try:
             llm_response = client.finalize(payload)
@@ -466,11 +479,14 @@ def finalize_project_intake(payload: IntakeFinalizeRequest) -> IntakeFinalizeRes
             )
             if not settings.allow_mock_fallback:
                 raise
+            model_failed = True
 
     generated_brief = _merge_current_brief(
         payload.current_project_brief_json, _build_brief_from_sources(payload)
     )
     missing_items, _questions, warnings = _build_missing_items(generated_brief)
+    if model_failed:
+        warnings = [_MODEL_UNAVAILABLE_NOTE, *warnings]
     structured_scope_markdown = render_project_brief_to_structured_scope(
         generated_brief
     )
