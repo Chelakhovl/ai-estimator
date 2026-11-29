@@ -88,6 +88,31 @@ _REVIEW_GUARDRAIL_CODES = {
     "user_amount_required",
 }
 _DIRECT_SUPPORT_STOP_TOKENS = {
+    # Function words and units are not support: "Lay laminate flooring WITH underlay" shared only "with" with
+    # "extension WITH flat roof", which was enough to treat the flooring as asked for.
+    "a",
+    "an",
+    "and",
+    "at",
+    "by",
+    "cm",
+    "for",
+    "from",
+    "in",
+    "including",
+    "incl",
+    "inc",
+    "lay",
+    "m",
+    "mm",
+    "of",
+    "on",
+    "per",
+    "plus",
+    "the",
+    "to",
+    "with",
+    "x",
     "all",
     "allowance",
     "build",
@@ -378,9 +403,9 @@ def _has_direct_scope_support(
     extracted_scope,
     takeoff_suggestion=None,
 ) -> bool:
-    if takeoff_suggestion and getattr(takeoff_suggestion, "quantity", None):
-        return True
-
+    # A measured room is not, by itself, support for a job: a scope that only says "4 x 5 m extension" must not make
+    # "laminate flooring 20 m2" look supported just because a floor area could be worked out. The job's own words have to
+    # appear in the scope. (A takeoff quantity is still used for the quantity of a row that is supported.)
     row_tokens = _significant_support_tokens(row.WorkName)
     if not row_tokens:
         row_tokens = _significant_support_tokens(row.WorkGroupName or "")

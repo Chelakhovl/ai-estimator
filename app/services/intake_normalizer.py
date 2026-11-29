@@ -262,13 +262,88 @@ def _split_inline_scope_clauses(
     if lowered.startswith(("type:", "property:", "location:")):
         return [line]
     if not _CLAUSE_SPLIT_RE.search(line):
-        return [line]
+        # no commas or full stops, but "8 base units and 5 wall units" is still two measured jobs
+        parts = _distribute_leading_verb(_split_quantity_lists([line]))
+        return parts if len(parts) > 1 else [line]
     split_lines = [
         part.strip() for part in _CLAUSE_SPLIT_RE.split(line) if part.strip()
     ]
     if len(split_lines) <= 1:
         return [line]
-    return _merge_quantity_only_clauses(split_lines)
+    return _distribute_leading_verb(
+        _split_quantity_lists(_merge_quantity_only_clauses(split_lines))
+    )
+
+
+# The verb that opens a job description, longest first so "supply and fit" wins over "supply".
+_LEADING_VERBS = (
+    "supply and fit",
+    "supply and fix",
+    "supply and install",
+    "strip out",
+    "paint",
+    "replaster",
+    "plaster",
+    "skim",
+    "tile",
+    "install",
+    "replace",
+    "remove",
+    "demolish",
+    "fit",
+    "fix",
+    "lay",
+    "build",
+    "board",
+    "insulate",
+    "chase",
+    "renew",
+    "repair",
+    "fill",
+    "sand",
+    "clean",
+    "protect",
+    "provide",
+    "decorate",
+    "strip",
+)
+_QUANTITY_LED_RE = re.compile(r"^(?:approx\.?\s*|approximately\s*|about\s*|circa\s*)?\d", re.IGNORECASE)
+_AND_BEFORE_QUANTITY_RE = re.compile(
+    r"\s+and\s+(?=(?:approx\.?\s*|approximately\s*|about\s*|circa\s*)?\d)", re.IGNORECASE
+)
+
+
+def _leading_verb(text: str) -> str | None:
+    lowered = text.strip().lower()
+    for verb in _LEADING_VERBS:
+        if lowered.startswith(verb + " ") or lowered == verb:
+            return text.strip()[: len(verb)]
+    return None
+
+
+def _split_quantity_lists(clauses: list[str]) -> list[str]:
+    """'180 m2 of walls, 70 m2 of ceilings and 60 lm of skirting': the 'and' joins two measured jobs, so they are
+    two clauses (an 'and' that is not followed by a number, as in 'strip out units and worktops', stays put)."""
+    out: list[str] = []
+    for clause in clauses:
+        out.extend(part.strip() for part in _AND_BEFORE_QUANTITY_RE.split(clause) if part.strip())
+    return out
+
+
+def _distribute_leading_verb(clauses: list[str]) -> list[str]:
+    """'Paint the house: 180 m2 of walls, 70 m2 of ceilings, 60 lm of skirting' is one verb over three measured jobs.
+    Without the verb the last two read as bare quantities, and 'skirting' was matched to *supplying* skirting."""
+    verb = None
+    result: list[str] = []
+    for index, clause in enumerate(clauses):
+        if index == 0:
+            verb = _leading_verb(clause)
+            result.append(clause)
+        elif verb and _QUANTITY_LED_RE.match(clause) and _leading_verb(clause) is None:
+            result.append(f"{verb} {clause}")
+        else:
+            result.append(clause)
+    return result
 
 
 # "..., 13 m2" and "..., approx 38 m2.": a quantity written after a comma belongs to the job before it.

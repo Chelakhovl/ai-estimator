@@ -79,3 +79,22 @@ def test_a_section_word_followed_by_numbers_is_not_mistaken_for_a_room():
 def test_a_dormer_is_still_not_a_room():
     markdown = normalized("Dormer: 3 x 2\nReplaster walls").normalized_prompt_markdown
     assert "FLOOR AREAS" not in markdown
+
+
+def test_one_verb_over_a_list_of_measured_jobs_applies_to_each_of_them():
+    markdown = normalized(
+        "Paint the interior of a 3 bed house: about 180 m2 of walls, 70 m2 of ceilings and 60 linear metres of skirting."
+    ).normalized_prompt_markdown
+    assert "Paint 70 m2 of ceilings" in markdown
+    assert "Paint 60 linear metres of skirting" in markdown, "skirting must read as painting, not as supplying skirting"
+
+
+def test_an_and_between_two_measured_items_makes_two_jobs_with_the_verb_repeated():
+    markdown = normalized("Supply and fit 8 base units and 5 wall units (client supply).").normalized_prompt_markdown
+    assert "Supply and fit 8 base units" in markdown
+    assert "Supply and fit 5 wall units" in markdown
+
+
+def test_an_and_that_is_not_followed_by_a_number_is_left_alone():
+    markdown = normalized("Strip out kitchen units and worktops.").normalized_prompt_markdown
+    assert "Strip out kitchen units and worktops" in markdown

@@ -158,3 +158,21 @@ def test_validator_does_not_flag_markup_overridden_when_llm_omits_fields() -> No
 
     assert matched_row.PROFIT == 20
     assert matched_row.MarkupOverridden is False
+
+
+def test_a_room_area_alone_is_not_support_for_a_job_the_scope_never_mentions():
+    """'4 x 5 m extension with underfloor heating' made 'laminate flooring 20 m2' look supported because a floor area
+    could be worked out. The job's own words must appear in the scope."""
+    from types import SimpleNamespace
+
+    from app.schemas import CandidateRow
+    from app.services.matcher import _has_direct_scope_support
+
+    row = CandidateRow(INSIDEQUOTESGUID="1", WorkName="Lay laminate flooring with underlay", Unit="m2")
+    takeoff = SimpleNamespace(quantity=20.0)
+    assert not _has_direct_scope_support(
+        row, scope_text="Single storey rear extension 4 x 5 m with flat roof", extracted_scope=None, takeoff_suggestion=takeoff
+    )
+    assert _has_direct_scope_support(
+        row, scope_text="Lay laminate flooring in the extension", extracted_scope=None, takeoff_suggestion=takeoff
+    )
