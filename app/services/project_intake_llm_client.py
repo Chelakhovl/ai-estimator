@@ -17,6 +17,14 @@ if TYPE_CHECKING:
     from openai import OpenAI
 
 
+def _pdf_data_url(pdf_base64: str) -> str:
+    """The Responses API takes an attached file as a data URL. Raw base64 was rejected with
+    "Invalid 'input[0].content[1].file_data'", so the intake chat never read a PDF."""
+    if pdf_base64.startswith("data:"):
+        return pdf_base64
+    return f"data:application/pdf;base64,{pdf_base64}"
+
+
 class IntakeLLMClient:
     def __init__(self) -> None:
         self.enabled = bool(settings.openai_api_key and settings.openai_intake_model)
@@ -52,7 +60,7 @@ class IntakeLLMClient:
                     {
                         "type": "input_file",
                         "filename": asset.filename,
-                        "file_data": asset.pdf_base64,
+                        "file_data": _pdf_data_url(asset.pdf_base64),
                     }
                 )
             asset_summary = [

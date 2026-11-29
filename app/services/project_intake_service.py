@@ -12,6 +12,7 @@ from app.schemas import (
     IntakeFinalizeResponse,
     IntakeQuestion,
     ProjectBriefFact,
+    ProjectBriefLLM,
     ProjectBriefSection,
     ProjectBriefV1,
 )
@@ -391,6 +392,27 @@ def _merge_current_brief(
     return generated_brief
 
 
+def _as_full_brief(
+    brief: ProjectBriefLLM, assets: list[IntakeAssetExcerpt]
+) -> ProjectBriefV1:
+    """What the model returned plus the fields only the service can fill in."""
+    if isinstance(brief, ProjectBriefV1):
+        return brief
+    return ProjectBriefV1(
+        **brief.model_dump(),
+        source_documents=[
+            {
+                "filename": asset.filename,
+                "asset_type": asset.asset_type,
+                "extraction_status": asset.extraction_status,
+                "warnings": asset.warnings,
+            }
+            for asset in assets
+        ],
+        confidence_summary={"asset_count": len(assets)},
+    )
+
+
 _MODEL_UNAVAILABLE_NOTE = (
     "The AI could not read your documents just now, so this is only a basic summary from the text "
     "already extracted. Try again in a moment."
@@ -405,7 +427,9 @@ def chat_project_intake(payload: IntakeChatRequest) -> IntakeChatResponse:
             llm_response = client.chat(payload)
             return IntakeChatResponse(
                 assistant_message=llm_response.assistant_message,
-                updated_project_brief_json=llm_response.updated_project_brief_json,
+                updated_project_brief_json=_as_full_brief(
+                    llm_response.updated_project_brief_json, payload.assets
+                ),
                 questions=llm_response.questions,
                 missing_items=llm_response.missing_items,
                 warnings=llm_response.warnings,
@@ -462,7 +486,9 @@ def finalize_project_intake(payload: IntakeFinalizeRequest) -> IntakeFinalizeRes
         try:
             llm_response = client.finalize(payload)
             return IntakeFinalizeResponse(
-                project_brief_json=llm_response.project_brief_json,
+                project_brief_json=_as_full_brief(
+                    llm_response.project_brief_json, payload.assets
+                ),
                 structured_scope_markdown=llm_response.structured_scope_markdown,
                 final_missing_items=llm_response.final_missing_items,
                 final_warnings=llm_response.final_warnings,

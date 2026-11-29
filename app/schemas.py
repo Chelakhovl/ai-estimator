@@ -710,7 +710,15 @@ class IntakeQuestion(BaseModel):
     required: bool = True
 
 
-class ProjectBriefV1(BaseModel):
+class ProjectBriefLLM(BaseModel):
+    """The part of the brief the model fills in: the twelve sections.
+
+    The service adds ``source_documents`` and ``confidence_summary`` itself. They are free-form dictionaries, which
+    OpenAI's strict structured output rejects ("Extra required key 'source_documents' supplied"), so they must not be
+    part of the schema the model is asked to produce. That rejection made every intake chat and finalize fail, and the
+    failure was swallowed into a canned reply.
+    """
+
     model_config = ConfigDict(extra="forbid")
 
     project_overview: ProjectBriefSection
@@ -725,6 +733,9 @@ class ProjectBriefV1(BaseModel):
     site_conditions: ProjectBriefSection
     client_supply_vs_combit_supply: ProjectBriefSection
     missing_rfi: ProjectBriefSection
+
+
+class ProjectBriefV1(ProjectBriefLLM):
     source_documents: list[dict[str, object]] = Field(default_factory=list)
     confidence_summary: dict[str, object] = Field(default_factory=dict)
 
@@ -779,7 +790,7 @@ class LLMIntakeChatOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     assistant_message: str
-    updated_project_brief_json: ProjectBriefV1
+    updated_project_brief_json: ProjectBriefLLM
     questions: list[IntakeQuestion] = Field(default_factory=list)
     missing_items: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
@@ -789,7 +800,7 @@ class LLMIntakeChatOutput(BaseModel):
 class LLMIntakeFinalizeOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    project_brief_json: ProjectBriefV1
+    project_brief_json: ProjectBriefLLM
     structured_scope_markdown: str
     final_missing_items: list[str] = Field(default_factory=list)
     final_warnings: list[str] = Field(default_factory=list)

@@ -277,7 +277,7 @@ class TestIntakeLLMClient:
         assert content[0] == {
             "type": "input_file",
             "filename": "drawings.pdf",
-            "file_data": "base64data",
+            "file_data": "data:application/pdf;base64,base64data",
         }
         assert content[1]["type"] == "input_text"
         assert "Kitchen: 3.5 x 5.8" in content[1]["text"]
@@ -521,3 +521,54 @@ class TestFallbackSaysItIsOne:
         with patch.object(service, "IntakeLLMClient", return_value=client):
             result = service.chat_project_intake(_chat_request())
         assert result.assistant_message == "Received. Continue."
+
+
+    def test_an_already_prefixed_data_url_is_not_prefixed_twice(self):
+        from app.services.project_intake_llm_client import _pdf_data_url
+
+        assert _pdf_data_url("data:application/pdf;base64,AAAA") == "data:application/pdf;base64,AAAA"
+
+
+class TestModelSchemaIsAcceptedByStrictStructuredOutput:
+    """OpenAI's strict structured output rejects free-form objects (dict[str, object]). The intake schemas used to contain
+    two, so every chat and finalize call was refused (HTTP 400) and silently replaced by a canned reply."""
+
+    def _free_form_objects(self, node, path="$"):
+        found = []
+        if isinstance(node, dict):
+            if node.get("type") == "object" and node.get("additionalProperties") not in (False, None):
+                found.append(path)
+            if node.get("type") == "object" and "properties" not in node and "$ref" not in node:
+                found.append(path)
+            for key, value in node.items():
+                found += self._free_form_objects(value, f"{path}.{key}")
+        elif isinstance(node, list):
+            for i, value in enumerate(node):
+                found += self._free_form_objects(value, f"{path}[{i}]")
+        return found
+
+    def test_the_chat_output_schema_has_no_free_form_objects(self):
+        from app.schemas import LLMIntakeChatOutput
+
+        schema = LLMIntakeChatOutput.model_json_schema()
+        assert self._free_form_objects(schema) == []
+        properties = schema["$defs"]["ProjectBriefLLM"]["properties"]
+        assert "source_documents" not in properties
+        assert "confidence_summary" not in properties
+
+    def test_the_finalize_output_schema_has_no_free_form_objects(self):
+        from app.schemas import LLMIntakeFinalizeOutput
+
+        assert self._free_form_objects(LLMIntakeFinalizeOutput.model_json_schema()) == []
+
+    def test_a_model_brief_becomes_a_full_brief_with_the_service_side_fields(self):
+        from app.schemas import ProjectBriefLLM
+        from app.services.project_intake_service import _as_full_brief
+
+        llm_brief = ProjectBriefLLM(**{
+            name: ProjectBriefSection(title=name, summary="", facts=[]) for name in ProjectBriefLLM.model_fields
+        })
+        asset = IntakeAssetExcerpt(asset_id=1, filename="plan.pdf", asset_type="pdf", checksum="x", extraction_status="completed")
+        full = _as_full_brief(llm_brief, [asset])
+        assert full.source_documents[0]["filename"] == "plan.pdf"
+        assert full.confidence_summary == {"asset_count": 1}
