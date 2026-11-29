@@ -121,7 +121,10 @@ The user will provide:
 Your task:
 - For each correction clause, identify which item it refers to (by ref code, index number, or partial name match)
 - Identify which field is being changed: area, quantity, work_name_override, client_title_override, client_description_override, internal_note, display_mode, profit
-- Extract the new value as a clean string (no units embedded — area values keep their unit text e.g. "94m²", quantities are numeric strings e.g. "45.00")
+- Choose the field carefully. In the item table, "area" is the room or location the work is in (text such as "Kitchen" or "Ground floor"); "quantity" is how much work there is, in that item's own unit (m², m, No.).
+  - A bare amount with a unit, such as "replastering 42 m2", "tiles 14 sqm", "make it 6 sockets" or "change the downlights to 6", is the QUANTITY. Never put it in "area".
+  - Use "area" only for a room or location ("move the sockets to the Utility room") or when the person literally writes the word "area" followed by a value.
+- Extract the new value as a clean string (no units embedded — area values keep their unit text e.g. "94m²", quantities are numeric strings e.g. "45.00"; for a quantity written as "42 m2" the new_value is "42.00")
 - For display_mode, normalise to: included | excluded | by_arrangement | pc_sum | provisional_sum
 - For profit, extract the numeric % value as a string e.g. "12.50"
 - Put the old value from the item context table into old_value

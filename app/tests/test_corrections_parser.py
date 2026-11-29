@@ -472,3 +472,21 @@ class TestCorrectionsApi:
         assert body["service_mode"] == "mock"
         assert len(body["patches"]) == 1
         assert body["patches"][0]["field"] == "area"
+
+
+class TestSystemPromptSeparatesAreaFromQuantity:
+    """Found on production: "replastering 42 m2" came back as a patch to the 'area' field, which holds the room name,
+    so applying it would have set the room to "42.00" and left the quantity alone."""
+
+    def test_the_prompt_says_a_bare_amount_with_a_unit_is_a_quantity(self):
+        from app.services.corrections_parser import _build_system_prompt
+
+        prompt = _build_system_prompt()
+        assert "is the QUANTITY" in prompt
+        assert "replastering 42 m2" in prompt
+        assert "the room or location" in prompt
+
+    def test_the_explicit_word_area_still_means_the_area_field(self):
+        request = BatchCorrectionsRequest(text="1.1.4 area = 94m²", items=_items())
+        result = _mock_parse(request)
+        assert result.patches[0].field == "area"
