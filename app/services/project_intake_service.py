@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import re
 
 from app.config import settings
@@ -19,6 +20,9 @@ from app.services.project_intake_renderer import (
     render_project_brief_to_structured_scope,
 )
 from app.services.scope_extractor import extract_scope
+
+
+logger = logging.getLogger(__name__)
 
 
 def _empty_section(title: str) -> ProjectBriefSection:
@@ -405,6 +409,10 @@ def chat_project_intake(payload: IntakeChatRequest) -> IntakeChatResponse:
                 ),
             )
         except Exception:
+            logger.exception(
+                "Project intake LLM call failed (mock fallback allowed: %s).",
+                settings.allow_mock_fallback,
+            )
             if not settings.allow_mock_fallback:
                 raise
 
@@ -452,6 +460,10 @@ def finalize_project_intake(payload: IntakeFinalizeRequest) -> IntakeFinalizeRes
                 ),
             )
         except Exception:
+            logger.exception(
+                "Project intake LLM call failed (mock fallback allowed: %s).",
+                settings.allow_mock_fallback,
+            )
             if not settings.allow_mock_fallback:
                 raise
 

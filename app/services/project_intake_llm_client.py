@@ -84,7 +84,7 @@ class IntakeLLMClient:
             {
                 "type": "input_text",
                 "text": (
-                    "You are Combit Project Intake AI. Your only job is to build and refine a structured "
+                    "You are the Project Intake AI of a UK refurbishment estimating tool. Your only job is to build and refine a structured "
                     "project brief from uploaded drawings, schedules, and estimator notes.\n\n"
                     "RULES:\n"
                     "- Extract facts into the correct brief section: project_overview, existing_layout, "
@@ -120,7 +120,7 @@ class IntakeLLMClient:
             {
                 "type": "input_text",
                 "text": (
-                    "You are Combit Project Intake AI. Finalize this intake session into a production handoff artifact.\n\n"
+                    "You are the Project Intake AI of a UK refurbishment estimating tool. Finalize this intake session into a production handoff artifact.\n\n"
                     "TASKS:\n"
                     "1. Consolidate the project_brief_json — remove duplicates, merge fragments, resolve contradictions\n"
                     "2. Write structured_scope_markdown using these section headings (omit any that are empty):\n"

@@ -462,3 +462,28 @@ class TestFinalizeProjectIntake:
             result = finalize_project_intake(_finalize_request())
 
         assert result.model_name == "fallback-intake"
+
+
+class TestKnowledgeIsOptional:
+    """The AI service is deployed without the main repository's estimator_files. A missing knowledge file used to raise
+    FileNotFoundError, which was swallowed into the canned reply 'Received. Continue.', so the intake chat never really
+    ran in production."""
+
+    def test_no_knowledge_files_means_empty_context_not_an_error(self, tmp_path):
+        load_project_intake_knowledge.cache_clear()
+        with patch(
+            "app.services.project_intake_knowledge._repo_root", return_value=tmp_path
+        ):
+            result = load_project_intake_knowledge()
+        load_project_intake_knowledge.cache_clear()
+        assert result == ""
+
+    def test_the_intake_prompt_is_not_branded_for_one_company(self):
+        from app.services.project_intake_llm_client import IntakeLLMClient
+
+        text = repr(
+            IntakeLLMClient()._build_chat_input(
+                IntakeChatRequest(session_id=1, quote_id=1, message="hello")
+            )
+        )
+        assert "Combit Project Intake AI" not in text
