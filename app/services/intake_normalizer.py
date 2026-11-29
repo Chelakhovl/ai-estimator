@@ -268,7 +268,27 @@ def _split_inline_scope_clauses(
     ]
     if len(split_lines) <= 1:
         return [line]
-    return split_lines
+    return _merge_quantity_only_clauses(split_lines)
+
+
+# "..., 13 m2" and "..., approx 38 m2.": a quantity written after a comma belongs to the job before it.
+_QUANTITY_ONLY_RE = re.compile(
+    r"^(?:approx\.?|approximately|about|circa|c\.)?\s*\d+(?:\.\d+)?\s*"
+    r"(?:m2|m²|sqm|sq\.?\s?m|m3|m³|lm|l/m|linear\s+m(?:etres?)?|m|nr|no\.?|number|each|pcs?|ea|hrs?|hours?)?\s*\.?$",
+    re.IGNORECASE,
+)
+
+
+def _merge_quantity_only_clauses(clauses: list[str]) -> list[str]:
+    """Split on commas, a bare quantity ends up as a clause of its own and was then thrown away, so the job it
+    belonged to came out with no quantity (the draft showed 'Qty 1'). Put it back on the job before it."""
+    merged: list[str] = []
+    for clause in clauses:
+        if merged and _QUANTITY_ONLY_RE.match(clause.strip()):
+            merged[-1] = f"{merged[-1].rstrip(' .')}, {clause.strip()}"
+        else:
+            merged.append(clause)
+    return merged
 
 
 def _append_room_clause_if_possible(
@@ -306,10 +326,12 @@ def _contains_keyword_phrase(text: str, keyword: str) -> bool:
         return False
     if re.search(r"[^a-z0-9\s]", normalized_keyword):
         return normalized_keyword in text
+    # "tile" must also match "tiles", "socket" -> "sockets", "downlight" -> "downlights": a rule that only matches
+    # the singular silently dropped the line, and the draft then had no row for that job.
     pattern = (
         r"\b"
         + r"\W+".join(re.escape(part) for part in normalized_keyword.split())
-        + r"\b"
+        + r"(?:s|es|ed|ing)?\b"
     )
     return bool(re.search(pattern, text, re.IGNORECASE))
 
@@ -384,6 +406,12 @@ def _extract_heading_at_end(line: str) -> tuple[str, str] | None:
         if before:
             return heading_key, before
     return None
+
+
+def _is_scope_worthy_clause(clause: str) -> bool:
+    """A clause worth keeping as free scope: it has a few real words, not just a number, a unit or a dimension."""
+    words = re.findall(r"[a-zA-Z]{3,}", clause)
+    return len(words) >= 2
 
 
 def _route_line_to_section(line: str, current_heading_hint: str | None) -> str | None:
@@ -466,6 +494,36 @@ def _room_line_match(line: str) -> re.Match[str] | None:
     )
 
 
+_ROOM_WORDS = (
+    r"(?:(?:master|main|second|spare|guest|ground floor|first floor|downstairs|upstairs)\s+)?"
+    r"(?:kitchen(?:[ -]diner)?|bathroom|en-?suite|shower room|wet room|cloakroom|wc|toilet|utility(?: room)?|"
+    r"bedroom(?:\s*\d+)?|living room|lounge|sitting room|reception(?: room)?|dining room|study|office|hall(?:way)?|"
+    r"landing|porch|conservatory|garage|loft|attic|basement|cellar|playroom|nursery|pantry|store(?: room)?)"
+)
+_UNCOLONED_ROOM_RE = re.compile(
+    rf"^(?P<name>{_ROOM_WORDS})\s+(?P<width>\d+(?:\.\d+)?)\s*(?:m)?\s*[×x]\s*(?P<length>\d+(?:\.\d+)?)\s*(?:m)?\b",
+    re.IGNORECASE,
+)
+
+
+def _free_text_room_line(line: str) -> str | None:
+    """A line that is just a room and its size, written the way people write it: 'Kitchen: 4.2 x 3.1' (what the
+    prompt box suggests) or 'Kitchen 4.2 x 3.1'. Without this a room name followed by a colon was read as a section
+    heading, and the size ended up as loose text, so the draft had no room sizes to work from."""
+    match = _room_line_match(line)
+    if match:
+        name = match.group("name").strip()
+        if _normalize_heading(name) in SECTION_TITLES or name.lower().startswith(
+            ("type", "location", "property")
+        ):
+            return None
+        return f"{name}: {match.group('width')} x {match.group('length')}"
+    match = _UNCOLONED_ROOM_RE.match(line.strip())
+    if match:
+        return f"{match.group('name').strip().title()}: {match.group('width')} x {match.group('length')}"
+    return None
+
+
 def _collect_structured_sections(
     prompt: str,
 ) -> tuple[dict[str, list[str]], dict[str, list[str]], list[str], dict[str, str]]:
@@ -482,6 +540,18 @@ def _collect_structured_sections(
         line = clean_line(raw_line)
         if not line:
             continue
+
+        if not room_schedule_active:
+            free_text_room = _free_text_room_line(line)
+            if free_text_room and _append_room_clause_if_possible(
+                free_text_room,
+                current_heading_hint=None,
+                current_room_level=current_room_level,
+                default_room_level=default_room_level,
+                rooms_by_level=rooms_by_level,
+                unassigned_room_lines=sections["floor_areas_rooms"],
+            ):
+                continue
 
         if room_schedule_active and _is_room_level(line):
             current_room_level = _canonical_room_level(line)
@@ -641,6 +711,10 @@ def _collect_structured_sections(
 
             if routed_section:
                 sections[routed_section].append(clause)
+            elif _is_scope_worthy_clause(clause):
+                # No heading and no keyword matched. Dropping it made the work vanish from the draft without a trace,
+                # so keep it as free scope: the AI still reads it and the estimator sees it.
+                sections["full_scope"].append(clause)
 
     return sections, rooms_by_level, lines, property_values
 
