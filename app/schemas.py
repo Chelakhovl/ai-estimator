@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -1079,3 +1081,53 @@ class LLMCalculatorAskOutput(BaseModel):
 
     answer: str = ""
     deflected: bool = False
+
+
+# --- Missing-work review (does the quote leave out something an estimator would expect?) ----------------------
+
+
+class CompletenessItem(BaseModel):
+    """One line of the quote, as the reviewer sees it. No prices: the review is about scope, never about money."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    display_index: int  # 1-based position in the quote; findings point back to it
+    name: str
+    group: str = ""
+    area: str = ""
+    unit: str = ""
+    quantity: str = ""
+
+
+class CompletenessRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    project_type: str = ""
+    items: list[CompletenessItem] = Field(max_length=400)
+
+
+class CompletenessFinding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    severity: Literal["warning", "info"]
+    title: str
+    message: str
+    related_indices: list[
+        int
+    ]  # the lines that triggered it (empty when the finding is about the whole quote)
+    suggested_work: str  # a short plain description of the line to add; empty if none
+
+
+class CompletenessResponse(BaseModel):
+    findings: list[CompletenessFinding]
+    # rules = the built-in checklist only; real = checklist plus the model; mock-fallback = the model failed
+    service_mode: str
+    checked_lines: int
+
+
+class LLMCompletenessOutput(BaseModel):
+    """Structured output of the model: extra findings on top of the checklist. Not exposed in the API."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    findings: list[CompletenessFinding]
