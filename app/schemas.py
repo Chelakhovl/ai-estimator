@@ -1131,3 +1131,43 @@ class LLMCompletenessOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     findings: list[CompletenessFinding]
+
+
+# --- Client-facing text drafts (cover paragraph, what is included, assumptions) ----------------------------------
+
+
+class ClientTextItem(BaseModel):
+    """A quote line as the writer sees it: what is being done and where, never what it costs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    group: str = ""
+    area: str = ""
+    unit: str = ""
+    quantity: str = ""
+
+
+class ClientTextRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["cover", "includes", "assumptions"]
+    project_type: str = ""
+    property_address: str = ""
+    client_name: str = ""
+    company_name: str = ""
+    items: list[ClientTextItem] = Field(max_length=400)
+
+
+class ClientTextResponse(BaseModel):
+    text: str
+    # rules = written from the quote's own sections; real = drafted by the model; mock-fallback = the model failed
+    service_mode: str
+
+
+class LLMClientTextOutput(BaseModel):
+    """Structured output of the model for a client text draft. Not exposed in the API."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str
