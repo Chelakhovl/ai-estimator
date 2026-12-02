@@ -250,6 +250,7 @@ __TAKEOFF_HEURISTICS_LINE__
 - Typical domestic signals are useful when the prompt is structured: kitchen around 12-16 m2, bathroom around 4-6 m2, bedroom around 10-14 m2.
 - Typical electrical cues: 6-8 downlights in a main room, 3-5 double sockets in a normal room, more in kitchens.
 - Demolition and strip-out usually happen before plastering, decoration, second-fix electrical, flooring, and finishing.
+- Trade words people use for the same job: "tanking" = waterproofing a wet area; "consumer unit" = fuse board; "plumb in" or "hook up" = install and connect; "rip out", "take out", "tear out" = remove; "skim" or "replaster" = plaster; "first fix" is cables and pipes before boarding, "second fix" is sockets, switches, fittings after; "basin" and "vanity" = a vanity unit with sink; "loo" = toilet; "dishwasher" = dish washer; "worktop" = kitchen countertop. Match the work, not the wording, and never reject a row only because the prompt uses a different word for the same thing.
 
 Matching rules:
 - Never invent INSIDEQUOTESGUID values.
